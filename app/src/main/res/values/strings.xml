@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Financial Tracker</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Financial Tracker</string>
+    <string name="balance">Balance this month</string>
+    <string name="income">Income</string>
+    <string name="spent">Spent</string>
+</resources>
