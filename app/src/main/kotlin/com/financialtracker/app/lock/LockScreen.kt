@@ -18,14 +18,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import com.financialtracker.app.R
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun LockScreen(lock: LockViewModel) {
@@ -48,9 +51,13 @@ fun LockScreen(lock: LockViewModel) {
         }
     }
 
+    // Being resumed is not enough: until the window has focus, Android can reject the prompt
+    // because the app is "not foreground".
+    val window = LocalWindowInfo.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lock.promptPending) {
         if (lock.promptPending) {
+            snapshotFlow { window.isWindowFocused }.first { it }
             lifecycle.withResumed {
                 lock.onPromptShown()
                 launcher.launch(request)

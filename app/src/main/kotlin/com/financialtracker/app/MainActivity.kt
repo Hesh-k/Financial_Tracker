@@ -8,11 +8,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import com.financialtracker.app.lock.LockScreen
 import com.financialtracker.app.lock.LockViewModel
+import com.financialtracker.app.ui.AppRoot
 import com.financialtracker.app.ui.AppTheme
-import com.financialtracker.app.ui.HomeScreen
 
 class MainActivity : ComponentActivity() {
     private val lock: LockViewModel by viewModels()
@@ -24,8 +25,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AppTheme {
+                // Remembers the open screen and anything half typed while the app is locked.
+                val saved = rememberSaveableStateHolder()
                 Surface(Modifier.fillMaxSize()) {
-                    if (lock.unlocked) HomeScreen() else LockScreen(lock)
+                    if (lock.unlocked) {
+                        saved.SaveableStateProvider("app") { AppRoot() }
+                    } else {
+                        LockScreen(lock)
+                    }
                 }
             }
         }

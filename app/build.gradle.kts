@@ -24,6 +24,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -38,6 +39,10 @@ android {
     }
 
     buildTypes {
+        // A separate app, so that tests and experiments never touch the real one's data.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -50,6 +55,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 
     buildFeatures {
         compose = true
@@ -69,6 +76,17 @@ dependencies {
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     implementation(libs.biometric.compose)
+    implementation(libs.datastore.preferences)
+    implementation(libs.work.runtime)
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json) // Android includes org.json, but unit tests run without Android.
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.room.testing)
+    constraints {
+        // room-testing needs this version, but tests are held to whatever the app resolves.
+        debugImplementation(libs.serialization.core)
+    }
 }
