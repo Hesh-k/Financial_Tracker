@@ -31,8 +31,6 @@ import com.financialtracker.app.backup.BackupError
 import com.financialtracker.app.data.AccountBalance
 import com.financialtracker.app.data.ActivityItem
 import com.financialtracker.app.data.CategoryType
-import java.time.format.TextStyle
-import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -62,9 +60,9 @@ fun HomeScreen(
             Card { home.accounts.forEach { AccountRow(it) { open(Screen.EditAccount(it.id)) } } }
 
             Row {
-                val month = home.month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-                MonthTotal("In, $month", home.totals.incomeMinor, Modifier.weight(1f))
-                MonthTotal("Out, $month", home.totals.spentMinor, Modifier.weight(1f))
+                val month = periodLabel(home.period)
+                LabelledAmount("In, $month", home.totals.incomeMinor, Modifier.weight(1f))
+                LabelledAmount("Out, $month", home.totals.spentMinor, Modifier.weight(1f))
             }
 
             if (home.recent.isNotEmpty()) {
@@ -122,7 +120,7 @@ fun AccountRow(account: AccountBalance, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MonthTotal(label: String, amountMinor: Long, modifier: Modifier) {
+fun LabelledAmount(label: String, amountMinor: Long, modifier: Modifier) {
     Column(modifier) {
         Label(label)
         Text(rupees(amountMinor), style = MaterialTheme.typography.titleLarge)

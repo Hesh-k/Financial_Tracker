@@ -10,10 +10,15 @@ import com.financialtracker.app.data.AccountType
 import com.financialtracker.app.data.ActivityFilter
 import com.financialtracker.app.data.AppDatabase
 import com.financialtracker.app.data.CategoryType
+import com.financialtracker.app.data.CategorySpending
 import com.financialtracker.app.data.Entry
+import com.financialtracker.app.data.Period
+import com.financialtracker.app.data.Recurring
 import com.financialtracker.app.data.Totals
 import com.financialtracker.app.data.Transfer
 import com.financialtracker.app.data.likePattern
+import com.financialtracker.app.data.own
+import com.financialtracker.app.data.people
 import java.io.InputStream
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -149,11 +154,60 @@ class LedgerTest {
     }
 
     @Test
+    fun lendingIsNotSpending() = runBlocking {
+        val cash = cash()
+        ledger.updateAccount(cash, "Cash", 10_000, today, clock++)
+        ledger.saveWithNewPerson("Nimal") { Transfer(0, 3_000, cash, it, today, "", clock++) }
+        val nimal = ledger.observeAccounts().first().people().single()
+        assertEquals("they owe the money", 3_000L, nimal.balanceMinor)
+        ledger.save(Transfer(0, 1_000, nimal.id, cash, today, "", clock++))
+
+        assertEquals(8_000L, ledger.observeAccounts().first().own().sumOf { it.balanceMinor })
+        assertEquals(2_000L, ledger.balance(nimal.id))
+        assertEquals(Totals(0, 0), totals())
+        val (got, gave) = search("nimal")
+        assertEquals(listOf(true, false, false, true), listOf(got.fromPerson, got.toPerson, gave.fromPerson, gave.toPerson))
+    }
+
+    @Test
+    fun recurringEntriesCatchUpOnce() = runBlocking {
+        val start = LocalDate.of(2026, 10, 31)
+        ledger.save(Recurring(0, 500, category(CategoryType.EXPENSE), cash(), 31, "Rent", start))
+        assertEquals(0, ledger.addDueEntries(start.minusDays(1), clock++))
+        assertEquals(2, ledger.addDueEntries(today, clock++))
+        assertEquals(0, ledger.addDueEntries(today, clock++))
+        assertEquals(listOf(start, LocalDate.of(2026, 11, 30)), ledger.allEntries().map { it.date })
+        assertEquals("a short month does not move the day", LocalDate.of(2026, 12, 31), ledger.allRecurring().single().nextDate)
+        assertThrows(SQLiteConstraintException::class.java) {
+            runBlocking { ledger.deleteCategory(category(CategoryType.EXPENSE)) }
+        }
+        Unit
+    }
+
+    @Test
+    fun spendingIsGroupedWithBudgets() = runBlocking {
+        val food = ledger.observeCategories().first().first { it.type == CategoryType.EXPENSE }
+        ledger.save(food.copy(budgetMinor = 5_000))
+        add(CategoryType.EXPENSE, cash(), 700)
+        add(CategoryType.EXPENSE, cash(), 300, today.withDayOfMonth(1))
+        add(CategoryType.EXPENSE, cash(), 250, LocalDate.of(2026, 11, 30))
+        add(CategoryType.EXPENSE, cash(), 999, LocalDate.of(2026, 10, 31))
+        add(CategoryType.INCOME, cash(), 9_999)
+
+        val month = Period.containing(today, 1)
+        val previous = month.plusMonths(-1)
+        val spending = ledger.observeSpending(month.from, month.to, previous.from, previous.to).first()
+        assertEquals(CategorySpending(food.id, food.name, 5_000, 1_000, 250), spending.first())
+        assertEquals(1_000L, spending.sumOf { it.spentMinor })
+    }
+
+    @Test
     fun backupRestoresEverything() = runBlocking {
         val snapshots = Snapshots(context, database)
         val bank = bank(opening = 7_000)
         add(CategoryType.EXPENSE, bank, 1_234, note = "රු. lunch")
         ledger.save(Transfer(0, 300, bank, cash(), today, "", clock++))
+        ledger.save(Recurring(0, 500, category(CategoryType.EXPENSE), bank, 25, "Rent", today.plusDays(20)))
         val original = ledger.readAll()
 
         val file = snapshots.create()

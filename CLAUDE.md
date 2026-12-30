@@ -14,6 +14,9 @@ Adding an entry should take about three taps. Think twice before adding a depend
 
 - Home shows the overall status first, then two clear actions: **Credit** (money in) and **Debit** (money out). Each asks which account: cash or a bank.
 - A separate Accounts tab holds cash and the banks with their balances.
+- A Summary tab shows a month's credits, debits, budgets and spending by category.
+- Recurring monthly entries, optional category budgets, and a month that can start on payday.
+- Money lent and borrowed is tracked per person, apart from income and spending.
 - Track credits and debits by category, with monthly totals. Currency is Sri Lankan rupees, shown as `Rs. 1,234.50`.
 - Unlock with the phone's biometrics on every open.
 - Store data in SQLite, on the device. The app must work fully offline.
@@ -21,7 +24,7 @@ Adding an entry should take about three taps. Think twice before adding a depend
 
 ## Stack
 
-Kotlin, Jetpack Compose + Material 3, Room (SQLite), Coroutines/Flow, AndroidX Biometric, WorkManager, `play-services-auth` and DataStore (the last three only for Drive backup). Single activity, single `:app` module, manual dependency injection (no Hilt). Versions live only in `gradle/libs.versions.toml`.
+Kotlin, Jetpack Compose + Material 3, Room (SQLite), Coroutines/Flow, AndroidX Biometric, WorkManager, `play-services-auth` and DataStore (WorkManager and `play-services-auth` only for Drive backup). Single activity, single `:app` module, manual dependency injection (no Hilt). Versions live only in `gradle/libs.versions.toml`.
 
 Screens are a small saved list in `ui/AppRoot.kt`; there is no navigation library. That list and any half-typed form must survive locking, so keep screen state in `rememberSaveable`.
 
@@ -53,6 +56,9 @@ Local environment:
 - Amounts are always positive. Whether an entry is a credit or a debit comes from its category.
 - An account balance is never stored. It is the opening amount plus all entries and transfers.
 - A transfer between accounts is neither income nor spending.
+- A person is an account of type `PERSON`, and lending is a transfer to them. "Total money" leaves people out: use `own()` and `people()`.
+- Months come from `Period`, never `YearMonth` directly, because the month may start on any day.
+- Recurring entries are added on unlock by `addDueEntries`, in one transaction that also moves `next_date`, so none is added twice.
 - Correcting a balance records the difference as an entry in a built-in category. Only an account with no activity has its opening amount changed instead.
 - Entry dates are a `LocalDate` stored as epoch day, so they do not shift with time zones.
 - Every schema change needs a version bump, a real migration, and the exported schema in `app/schemas/` committed. Never use `fallbackToDestructiveMigration`.
@@ -77,7 +83,6 @@ Local environment:
 
 Built, but not yet tested against a real Google account. Setup steps for the user are in `docs/google-drive-setup.md`.
 
-
 - **Authorization**: `Identity.getAuthorizationClient(...).authorize(...)` from `play-services-auth`. Do not use the deprecated `GoogleSignIn` API.
 - **Scope**: only `https://www.googleapis.com/auth/drive.file`. It is non-sensitive and limited to files the app creates. Do not use `drive.appdata`: that folder is hidden from the user, and is deleted when the app is removed from their Drive.
 - **Upload**: call the Drive REST v3 API directly. Do not add the Google API Java client; it is heavy.
@@ -96,4 +101,6 @@ Built, but not yet tested against a real Google account. Setup steps for the use
 
 ## Signing
 
-Release builds use `keystore.properties` if present, otherwise the debug key. Android only updates an app in place when the key matches, and Drive access is tied to it too. Changing the key means uninstalling, which erases local data, so settle on a permanent key before entering real data.
+Release builds are signed with the permanent key in `~/Financial-Tracker-signing-key/`, through the git-ignored `keystore.properties`. Never replace, print or commit that key or its password. Android only updates an app in place when the key matches, and Drive access is tied to it, so a different key means uninstalling, which erases local data.
+
+If `keystore.properties` is missing, the build falls back to the debug key. Check the signer before giving the user a release APK: it must be `CN=Financial Tracker`. Raise `versionCode` for every release.

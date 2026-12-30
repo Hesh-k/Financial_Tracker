@@ -3,8 +3,6 @@ package com.financialtracker.app.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +17,7 @@ import com.financialtracker.app.R
 import com.financialtracker.app.data.CategoryType
 import com.financialtracker.app.data.Entry
 import com.financialtracker.app.data.Transfer
+import com.financialtracker.app.data.own
 import java.time.LocalDate
 
 /** Adds a credit or debit, or edits one if [id] is given. */
@@ -34,7 +33,7 @@ fun EntryScreen(
     if (id != null && existing == null) return
     val entry = existing
 
-    val accounts = ledger.accounts.collectAsStateWithLifecycle().value.orEmpty()
+    val accounts = ledger.accounts.collectAsStateWithLifecycle().value.orEmpty().own()
     val categories = ledger.categories.collectAsStateWithLifecycle().value.orEmpty().filter { it.type == type }
 
     val amount = rememberTextFieldState(entry?.let { amountInput(it.amountMinor) }.orEmpty())
@@ -56,7 +55,7 @@ fun EntryScreen(
     val category = categoryId
 
     FormScreen(
-        title = if (type == CategoryType.INCOME) "Credit" else "Debit",
+        title = type.label(),
         onBack = onBack,
         actions = {
             if (entry != null) {
@@ -127,7 +126,7 @@ fun TransferScreen(
     if (id != null && existing == null) return
     val transfer = existing
 
-    val accounts = ledger.accounts.collectAsStateWithLifecycle().value.orEmpty()
+    val accounts = ledger.accounts.collectAsStateWithLifecycle().value.orEmpty().own()
 
     val amount = rememberTextFieldState(transfer?.let { amountInput(it.amountMinor) }.orEmpty())
     var fromId by rememberSaveable { mutableStateOf(transfer?.fromAccountId) }
@@ -182,15 +181,4 @@ fun TransferScreen(
         NoteField(note) { note = it }
         DateButton(date) { date = it }
     }
-}
-
-@Composable
-private fun NoteField(note: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = note,
-        onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Note (optional)") },
-        singleLine = true,
-    )
 }

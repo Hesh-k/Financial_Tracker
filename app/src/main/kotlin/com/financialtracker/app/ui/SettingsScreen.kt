@@ -37,6 +37,7 @@ import com.financialtracker.app.backup.BackupState
 import com.financialtracker.app.backup.DriveBackupFile
 import com.financialtracker.app.backup.Frequency
 import com.financialtracker.app.data.LedgerData
+import com.financialtracker.app.data.Period
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -49,12 +50,15 @@ private fun Frequency.label() = when (this) {
 
 @Composable
 fun SettingsScreen(
+    ledger: LedgerViewModel,
     backup: BackupViewModel,
     onBack: () -> Unit,
     open: (Screen) -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state = backup.state.collectAsStateWithLifecycle().value ?: return
+    val monthStartDay = ledger.monthStartDay.collectAsStateWithLifecycle().value ?: return
+    var choosingStartDay by rememberSaveable { mutableStateOf(false) }
     val idle = backup.busy == null
 
     val consentScreen = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
@@ -83,7 +87,13 @@ fun SettingsScreen(
     }
 
     FormScreen("Settings", onBack) {
-        Card { SettingRow("Categories", "Add, rename or delete") { open(Screen.Categories) } }
+        Card {
+            SettingRow("Categories and budgets", "Add, rename or set a monthly limit") { open(Screen.Categories) }
+            SettingRow("Recurring entries", "Salary, rent, subscriptions") { open(Screen.Recurring) }
+            SettingRow("Month starts on day $monthStartDay", "Set it to your payday if you like") {
+                choosingStartDay = true
+            }
+        }
 
         Section("Google Drive backup") {
             Status(state, backup.busy)
@@ -107,34 +117,14 @@ fun SettingsScreen(
         }
     }
 
+    if (choosingStartDay) {
+        StartDayDialog(monthStartDay, onChange = ledger::setMonthStartDay, onDismiss = { choosingStartDay = false })
+    }
     backup.choices?.let { choices ->
         ChooseBackup(choices, onChoose = backup::openFromDrive, onDismiss = { backup.choices = null })
     }
     backup.readyToRestore?.let { data ->
         ConfirmRestore(data, onConfirm = { backup.restore(data) }, onDismiss = { backup.readyToRestore = null })
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Card(content)
-    }
-}
-
-@Composable
-private fun SettingRow(title: String, details: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            title,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-        )
-        if (details != null) Label(details)
     }
 }
 
@@ -224,7 +214,8 @@ private fun ConfirmRestore(data: LedgerData, onConfirm: () -> Unit, onDismiss: (
         title = { Text("Replace everything?") },
         text = {
             Text(
-                "This backup has ${data.accounts.size} accounts and ${dates.size} entries$latest. " +
+                "This backup has ${count(data.accounts.size, "account", "accounts")} and " +
+                    "${count(dates.size, "entry", "entries")}$latest. " +
                     "It will replace all the data in the app now. This can't be undone."
             )
         },
@@ -232,3 +223,27 @@ private fun ConfirmRestore(data: LedgerData, onConfirm: () -> Unit, onDismiss: (
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+@Composable
+private fun StartDayDialog(current: Int, onChange: (Int) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(current.toString()) }
+    val day = parseDay(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("When does your month start?") },
+        text = {
+            DayField(text, { text = it }, "Day of the month", day?.let {
+                "This month: " + periodLabel(Period.containing(LocalDate.now(), it))
+            })
+        },
+        confirmButton = {
+            TextButton(enabled = day != null, onClick = {
+                if (day != null) onChange(day)
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun count(number: Int, one: String, many: String) = "$number ${if (number == 1) one else many}"

@@ -7,7 +7,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
 
-enum class AccountType { CASH, BANK }
+/**
+ * A PERSON is someone money was lent to or borrowed from. Lending is a transfer to them, so it is
+ * never counted as spending. A positive balance is what they owe the user.
+ */
+enum class AccountType { CASH, BANK, PERSON }
 
 /** INCOME is shown as "Credit" and EXPENSE as "Debit". */
 enum class CategoryType { INCOME, EXPENSE }
@@ -28,6 +32,8 @@ data class Category(
     val type: CategoryType,
     /** The two built-in categories used when a balance is corrected. Not offered in pickers. */
     @ColumnInfo(name = "is_correction", defaultValue = "0") val isCorrection: Boolean = false,
+    /** Monthly spending limit, or null for none. */
+    @ColumnInfo(name = "budget_minor") val budgetMinor: Long? = null,
 )
 
 /** One credit or debit. Its direction comes from the category; the amount is always positive. */
@@ -98,12 +104,71 @@ data class Transfer(
     }
 }
 
+/** A credit or debit that is added by itself every month. */
+@Entity(
+    tableName = "recurring",
+    foreignKeys = [
+        ForeignKey(
+            entity = Category::class,
+            parentColumns = ["id"],
+            childColumns = ["category_id"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+        ForeignKey(
+            entity = Account::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("category_id"), Index("account_id")],
+)
+data class Recurring(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    @ColumnInfo(name = "category_id") val categoryId: Long,
+    @ColumnInfo(name = "account_id") val accountId: Long,
+    /** In shorter months the last day is used instead. */
+    @ColumnInfo(name = "day_of_month") val dayOfMonth: Int,
+    val note: String = "",
+    /** The first date that has not been added yet. */
+    @ColumnInfo(name = "next_date") val nextDate: LocalDate,
+) {
+    init {
+        require(amountMinor > 0) { "amountMinor must be positive" }
+        require(dayOfMonth in 1..31) { "dayOfMonth must be a day" }
+    }
+}
+
+data class RecurringItem(
+    val id: Long,
+    val amountMinor: Long,
+    val categoryName: String,
+    val type: CategoryType,
+    val accountName: String,
+    val note: String,
+    val nextDate: LocalDate,
+)
+
+/** What was spent in one category, in a period and in the one before it. */
+data class CategorySpending(
+    val id: Long,
+    val name: String,
+    val budgetMinor: Long?,
+    val spentMinor: Long,
+    val previousMinor: Long,
+)
+
 data class AccountBalance(
     val id: Long,
     val name: String,
     val type: AccountType,
     val balanceMinor: Long,
 )
+
+/** Cash and banks: the user's own money. */
+fun List<AccountBalance>.own() = filter { it.type != AccountType.PERSON }
+fun List<AccountBalance>.people() = filter { it.type == AccountType.PERSON }
 
 data class Totals(val incomeMinor: Long, val spentMinor: Long)
 
@@ -119,6 +184,8 @@ data class ActivityItem(
     val isCorrection: Boolean,
     val accountName: String,
     val toAccountName: String?,
+    val fromPerson: Boolean,
+    val toPerson: Boolean,
 )
 
 enum class ActivityFilter { ALL, INCOME, EXPENSE, TRANSFER }

@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,22 +35,31 @@ import kotlinx.coroutines.launch
 sealed interface Screen : Serializable {
     data object Home : Screen
     data object History : Screen
+    data object Summary : Screen
     data object Accounts : Screen
     data class EditEntry(val type: CategoryType, val id: Long? = null) : Screen
     data class EditTransfer(val id: Long? = null) : Screen
     data class EditAccount(val id: Long? = null) : Screen
     data object Settings : Screen
+    data class EditLoan(val person: Long? = null, val id: Long? = null) : Screen
     data object Categories : Screen
+    data class EditCategory(val type: CategoryType, val id: Long? = null) : Screen
+    data object Recurring : Screen
+    data class EditRecurring(val id: Long? = null) : Screen
 }
 
-fun ActivityItem.editScreen(): Screen =
-    if (type == null) Screen.EditTransfer(id) else Screen.EditEntry(type, id)
+fun ActivityItem.editScreen(): Screen = when {
+    type != null -> Screen.EditEntry(type, id)
+    fromPerson || toPerson -> Screen.EditLoan(id = id)
+    else -> Screen.EditTransfer(id)
+}
 
 private class Tab(val screen: Screen, val label: String, val icon: Int)
 
 private val TABS = listOf(
     Tab(Screen.Home, "Home", R.drawable.ic_home),
     Tab(Screen.History, "History", R.drawable.ic_history),
+    Tab(Screen.Summary, "Summary", R.drawable.ic_summary),
     Tab(Screen.Accounts, "Accounts", R.drawable.ic_accounts),
 )
 
@@ -101,6 +111,11 @@ fun AppRoot() {
         }
     }
 
+    // This screen is rebuilt at every unlock, so due entries appear as soon as the app opens.
+    LaunchedEffect(Unit) {
+        ledger.addDueEntries { showMessage(if (it == 1) "Added 1 recurring entry" else "Added $it recurring entries") }
+    }
+
     BackHandler(enabled = stack.size > 1) { close(current) }
 
     val isTab = TABS.any { it.screen == current }
@@ -128,6 +143,7 @@ fun AppRoot() {
                 when (current) {
                     Screen.Home -> HomeScreen(ledger, backupState?.lastError.takeIf { backupState?.connected == true }, ::open)
                     Screen.History -> HistoryScreen(ledger, ::open)
+                    Screen.Summary -> SummaryScreen(ledger, ::open)
                     Screen.Accounts -> AccountsScreen(ledger, ::open)
                     is Screen.EditEntry -> EntryScreen(ledger, current.type, current.id, back) { undo ->
                         back()
@@ -137,9 +153,16 @@ fun AppRoot() {
                         back()
                         offerUndo(undo)
                     }
-                    is Screen.EditAccount -> AccountScreen(ledger, current.id, back, ::showMessage)
-                    Screen.Settings -> SettingsScreen(backup, back, ::open, ::showMessage)
-                    Screen.Categories -> CategoriesScreen(ledger, back, ::showMessage)
+                    is Screen.EditAccount -> AccountScreen(ledger, current.id, back, ::open, ::showMessage)
+                    Screen.Settings -> SettingsScreen(ledger, backup, back, ::open, ::showMessage)
+                    is Screen.EditLoan -> LoanScreen(ledger, current.person, current.id, back) { undo ->
+                        back()
+                        offerUndo(undo)
+                    }
+                    Screen.Categories -> CategoriesScreen(ledger, back, ::open)
+                    is Screen.EditCategory -> CategoryScreen(ledger, current.type, current.id, back, ::showMessage)
+                    Screen.Recurring -> RecurringListScreen(ledger, back, ::open)
+                    is Screen.EditRecurring -> RecurringScreen(ledger, current.id, back, ::showMessage)
                 }
             }
         }

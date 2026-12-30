@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.time.LocalDate
 
 @Database(
-    entities = [Account::class, Category::class, Entry::class, Transfer::class],
+    entities = [Account::class, Category::class, Entry::class, Transfer::class, Recurring::class],
     version = AppDatabase.VERSION,
 )
 @TypeConverters(Converters::class)
@@ -19,11 +19,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
 
         fun create(context: Context, name: String = "finance.db"): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(SeedData)
                 .build()
     }
@@ -101,5 +101,24 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE INDEX `index_transfer_date` ON `transfer` (`date`)")
         db.execSQL("CREATE INDEX `index_transfer_from_account_id` ON `transfer` (`from_account_id`)")
         db.execSQL("CREATE INDEX `index_transfer_to_account_id` ON `transfer` (`to_account_id`)")
+    }
+}
+
+/** Adds budgets and recurring entries. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `category` ADD COLUMN `budget_minor` INTEGER")
+        db.execSQL(
+            "CREATE TABLE `recurring` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`amount_minor` INTEGER NOT NULL, `category_id` INTEGER NOT NULL, " +
+                "`account_id` INTEGER NOT NULL, `day_of_month` INTEGER NOT NULL, " +
+                "`note` TEXT NOT NULL, `next_date` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                "FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT )"
+        )
+        db.execSQL("CREATE INDEX `index_recurring_category_id` ON `recurring` (`category_id`)")
+        db.execSQL("CREATE INDEX `index_recurring_account_id` ON `recurring` (`account_id`)")
     }
 }

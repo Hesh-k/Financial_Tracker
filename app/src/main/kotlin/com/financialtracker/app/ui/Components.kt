@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -230,10 +231,17 @@ fun DateButton(date: LocalDate, onChange: (LocalDate) -> Unit) {
 @Composable
 fun ActivityRow(item: ActivityItem, showDate: Boolean, onClick: () -> Unit) {
     val title = when {
+        item.toPerson -> "Gave to ${item.toAccountName}"
+        item.fromPerson -> "Got from ${item.accountName}"
         item.isTransfer -> "Transfer"
         else -> item.categoryName.orEmpty()
     }
-    val place = if (item.isTransfer) "${item.accountName} → ${item.toAccountName}" else item.accountName
+    val place = when {
+        item.toPerson -> item.accountName
+        item.fromPerson -> item.toAccountName
+        item.isTransfer -> "${item.accountName} → ${item.toAccountName}"
+        else -> item.accountName
+    }
     val details = listOfNotNull(
         dayLabel(item.date).takeIf { showDate },
         place,
@@ -249,19 +257,59 @@ fun ActivityRow(item: ActivityItem, showDate: Boolean, onClick: () -> Unit) {
             Label(details)
         }
         Spacer(Modifier.width(16.dp))
+        SignedAmount(item.amountMinor, item.type)
+    }
+}
+
+/** An amount with its direction. A null [type] is a transfer, which has none. */
+@Composable
+fun SignedAmount(amountMinor: Long, type: CategoryType?) {
+    Text(
+        text = when (type) {
+            CategoryType.INCOME -> "+" + rupees(amountMinor)
+            CategoryType.EXPENSE -> rupees(-amountMinor)
+            null -> rupees(amountMinor)
+        },
+        style = MaterialTheme.typography.titleMedium,
+        color = when (type) {
+            CategoryType.INCOME -> MaterialTheme.colorScheme.primary
+            CategoryType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+            null -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    )
+}
+
+@Composable
+fun NoteField(note: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = note,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Note (optional)") },
+        singleLine = true,
+    )
+}
+
+@Composable
+fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Card(content)
+    }
+}
+
+@Composable
+fun SettingRow(title: String, details: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
         Text(
-            text = when (item.type) {
-                CategoryType.INCOME -> "+" + rupees(item.amountMinor)
-                CategoryType.EXPENSE -> rupees(-item.amountMinor)
-                null -> rupees(item.amountMinor)
-            },
-            style = MaterialTheme.typography.titleMedium,
-            color = when (item.type) {
-                CategoryType.INCOME -> MaterialTheme.colorScheme.primary
-                CategoryType.EXPENSE -> MaterialTheme.colorScheme.onSurface
-                null -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            title,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         )
+        if (details != null) Label(details)
     }
 }
 

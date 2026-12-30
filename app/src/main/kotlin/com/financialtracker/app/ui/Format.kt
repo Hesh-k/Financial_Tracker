@@ -1,5 +1,6 @@
 package com.financialtracker.app.ui
 
+import com.financialtracker.app.data.Period
 import java.math.BigDecimal
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -43,6 +44,9 @@ fun amountInput(amountMinor: Long): String {
 
 private val DAY = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 private val DAY_AND_YEAR = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH)
+private val SHORT_DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val MONTH = DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)
+private val MONTH_AND_YEAR = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 fun dayLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String = when {
@@ -50,6 +54,14 @@ fun dayLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String = when
     date == today.minusDays(1) -> "Yesterday"
     date.year == today.year -> date.format(DAY)
     else -> date.format(DAY_AND_YEAR)
+}
+
+/** "December" for a calendar month, or "25 Dec – 24 Jan" for one that starts on another day. */
+fun periodLabel(period: Period, today: LocalDate = LocalDate.now()): String = when {
+    period.startDay != 1 -> period.from.format(SHORT_DAY) + " – " + period.to.format(SHORT_DAY) +
+        if (period.from.year < today.year - 1) " " + period.to.year else ""
+    period.month.year == today.year -> period.month.format(MONTH)
+    else -> period.month.format(MONTH_AND_YEAR)
 }
 
 fun timeLabel(time: LocalTime): String = time.format(TIME)
