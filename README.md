@@ -2,7 +2,7 @@
 
 A small, private Android app for recording daily income and spending in Sri Lankan rupees. It works offline, opens with your fingerprint, and can back itself up to your own Google Drive.
 
-It is a personal app, built for a Samsung Galaxy S10+ and installed directly rather than from the Play Store. It needs Android 12 or later.
+
 
 | Home | Summary | Accounts |
 |---|---|---|
